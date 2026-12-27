@@ -31,9 +31,15 @@ function demoHub(n) {
   return cache[n] = { n, title: 'Hub ' + String(n).padStart(3, '0'), team, status, date: DEMO_DATE, people, names, problems: [], checks: [] };
 }
 // the weeks before, so the example shows how progress looks
-function demoDays(today, n = 17) {
+function demoDays(today, n = 290) {
   const r = rng(4711), out = [], d = new Date(today.date + 'T12:00:00');
-  for (let i = 1; out.length < n; i++) { d.setDate(d.getDate() - 1); if (!d.getDay()) continue; const drop = v => Math.max(5, Math.min(100, Math.round(v - out.length * 1.1 - 3 + (r() - .5) * 13))); out.push({ date: isoLocal(d), worked: 22 + Math.floor(r() * 9), score: drop(today.score + 4), k: Object.fromEntries(Object.entries(today.k).map(([k, v]) => [k, drop(v + 2)])) }); }
+  for (let i = 1; out.length < n; i++) { d.setDate(d.getDate() - 1); if (!d.getDay()) continue; const drop = v => Math.max(5, Math.min(100, Math.round(v - 24 * (1 - Math.exp(-out.length / 40)) - 3 + (r() - .5) * 13))); out.push({ date: isoLocal(d), worked: 22 + Math.floor(r() * 9), score: drop(today.score + 4), k: Object.fromEntries(Object.entries(today.k).map(([k, v]) => [k, drop(v + 2)])) }); }
   return out.reverse();
 }
-export { demoHub, demoDays, DEMO_DATE };
+let year = null;
+function demoHubDays() {
+  if (year) return year; const r = rng(815), out = [], d = new Date(DEMO_DATE + 'T12:00:00');
+  for (let i = 0; out.length < 290; i++) { const wd = d.getDay(); if (wd) { const a = Math.min(1, out.length / 260), w = x => x * (1 + (r() - .5) * .14); out.push({ date: isoLocal(d), v: { orders: Math.round((wd === 6 ? 300 : 205) * (1 - a * .2) * (1 + (r() - .5) * .16)), pick: +w(8.8 + a * 2.6).toFixed(1), react: +w(26 + a * 9).toFixed(1), prep: +w(.9 + a * .7).toFixed(1), cust: +w(3.1 - a * .5).toFixed(1), issue: +(r() < .3 ? 0 : r() * (1.2 + a * 1.8)).toFixed(1) } }); } d.setDate(d.getDate() - 1); }
+  return year = out.reverse();
+}
+export { demoHub, demoDays, demoHubDays, DEMO_DATE };

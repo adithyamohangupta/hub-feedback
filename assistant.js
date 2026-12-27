@@ -18,6 +18,7 @@ const person = (m, T) => {
 };
 const HOW = [
   [/private|data|safe|secure|cloud|claude|\bai\b/, () => '<p>I am built into the app and work with fixed rules. No AI service and no AI account is used, and your question is not sent to one.</p>'],
+  [/week|month|year|progress|trend|compare/, () => '<p>On Today, choose Week, Month or Year. Upload the PDF "KPI Cockpit" of your hub once to fill about five weeks.</p>'],
   [/morning|every day|daily|upload|which pdf|cockpit|start/, () => '<p>Each morning:</p><ol><li>Download the newest KPI cockpit (Employee Performance View) as a PDF.</li><li>Open Today and choose the file.</li><li>Check the messages that need you.</li></ol><p>The PDF covers the last working day.</p>'],
   [/add|team|employee|people|name|excel/, H => `<p>${H.local ? 'Open Team and upload one week of cockpits. Then download the employee list, write the names next to the IDs and upload it.' : 'Open Team, add the full name and the ID from the cockpit, then save. You can also copy both columns from Excel and paste them into a name field.'}</p><p>Your team has ${plural(H.people.length, 'person', 'people')} now.</p>`],
   [/slack/, () => '<p>The Slack link is in Settings. After the upload, press "Send all" on Today.</p>'],

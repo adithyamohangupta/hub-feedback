@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { KPI, judge, kpisOf, has, val, show, longDate } from './messages.js';
 import { answer, ideas, stats } from './assistant.js';
 import { readList, addList, excelText, fileText, employeeList, slackIds } from './people.js';
+import { groups, series, RANGE } from './trends.js';
 import { Swarm } from './swarm.js';
 import { score, before, place, highlight, talks, slides } from './insight.js';
 const $ = id => document.getElementById(id), app = $('app');
@@ -29,7 +30,8 @@ function today() {
   const S = steps(), run = H.run;
   if (busy) return `<div class="card work" role="status"><div class="scan">${ICON.file}</div><h1>Reading the cockpit</h1><ul>${['Finding who worked', 'Checking every number', 'Writing the messages'].map(t => `<li><i>${ICON.check}</i>${t}</li>`).join('')}</ul></div>`;
   const list = () => `<div class="todo">${S.map(([to, t, d, ok], i) => ok ? '' : `<a href="#${to}"><i>${i + 1}</i><span><b>${t}</b><span class="soft">${esc(d)}</span></span><u>Open</u></a>`).join('')}</div>`;
-  if (!run) { const auto = H.auto && H.approvedOnce, hour = new Date().getHours(); return `<div class="top"><div><h1>${example() ? 'One morning at an example hub' : hour < 11 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}</h1><p class="soft">${esc(H.name)}, ${H.people.length} people</p></div></div>
+  if (!run && !example() && RANGE[U.seg]) return `<div class="top"><div><h1>Your ${RANGE[U.seg].toLowerCase()}</h1><p class="soft">${esc(H.name)}</p></div></div>${tabsOf(U.seg)}${trend(U.seg)}`;
+  if (!run) { const auto = H.auto && H.approvedOnce, hour = new Date().getHours(); return `<div class="top"><div><h1>${example() ? 'One morning at an example hub' : hour < 11 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}</h1><p class="soft">${esc(H.name)}, ${H.people.length} people</p></div></div>${example() || !me.local ? '' : tabsOf('overview')}
     <div class="intake"><div class="drop" id="drop"><div class="stackpdf" aria-hidden="true"><i></i><i></i><b>${ICON.file}</b></div><h2>${example() ? 'The cockpit is ready' : 'Upload the newest KPI cockpit'}</h2><p>${example() ? 'Made-up people, real app. Nothing is sent.' : 'Once each morning. The PDF covers the last working day.'}</p><button class="btn big" data-a="${example() ? 'sample' : 'pick'}">${example() ? 'Run the example' : 'Choose PDF'}</button>${example() ? '' : '<small class="soft hint">or drop the file here</small>'}</div>
     <div class="then"><h2>What happens next</h2><ol>${[['team', 'Finds who worked', 'Only people in the cockpit get a message.'], ['check', 'Checks every number', 'Anything odd waits for you.'], ['send', auto ? 'Sends the feedback' : 'You press Send all', auto ? 'Private, personal, with a chart.' : own() ? 'The app copies each message and opens your Slack.' : 'Read the messages first, then one click.']].map(([i, t, d]) => `<li><i>${ICON[i]}</i><div><b>${t}</b><span>${d}</span></div></li>`).join('')}</ol></div></div>
     ${example() || S.every(s => s[3]) ? '' : `<div class="card" style="margin-top:20px"><h2 style="margin-bottom:12px">Still open</h2>${list()}</div>`}`; }
@@ -41,16 +43,19 @@ function today() {
   const rank = s => TODO.includes(s) ? 0 : s === 'wait' ? 1 : 2;
   const vis = M.filter(m => (U.filter === 'all' || m.role === U.filter || U.filter === 'todo' && TODO.includes(m.state)) && (!q || (m.name + ' ' + m.badge).toLowerCase().includes(q))).sort((a, b) => rank(a.state) - rank(b.state) || (a.name || '').localeCompare(b.name || ''));
   const cur = M.find(m => m.id === U.sel) || vis[0]; U.sel = cur ? cur.id : null;
-  const prev = before(H.history, run.date), now = score(bars), diff = prev ? now - prev.score : 0, days = (H.history || []).length;
-  const seg = days ? U.seg : U.seg === 'progress' ? 'overview' : U.seg, tabs = [['overview', 'Overview'], ['people', `People ${M.length}`], ...(days ? [['progress', 'Progress']] : [])];
+  const prev = before(H.history, run.date), now = score(bars), diff = prev ? now - prev.score : 0, days = spans();
+  const seg = !days && RANGE[U.seg] ? 'overview' : U.seg;
+  if (RANGE[seg]) return `<div class="top"><div><h1>Your ${RANGE[seg].toLowerCase()}</h1><p class="soft">${esc(H.name)}</p></div></div>${tabsOf(seg, true)}${trend(seg)}`;
   const more = [api.copyAll && own() && wait && ['copyAll', 'Copy all messages'], !example() && ['pick', 'Upload another PDF'], api.again && ['again', 'Start again']].filter(Boolean);
   return `<div class="top"><div><h1>${title}</h1><p class="soft">${esc(H.name)}, ${longDate(run.date, 'en')}</p></div><div class="row">${wait + odd().length ? `<button class="btn main" data-a="sendAll"${H.connected || me.local ? '' : ' disabled'}>${ICON.send}${H.connected || me.local ? `Send all${wait ? ' ' + wait : ''}` : 'Waiting for Slack'}</button>` : ''}<button class="btn alt bri" data-a="brief" aria-label="Shift briefing">${ICON.brief}<span>Shift briefing</span></button>${example() ? `<button class="btn alt sq" data-a="ask" aria-label="Assistant">${ICON.assistant}</button>` : ''}${more.length ? `<details class="more"><summary class="btn alt sq" aria-label="More">${ICON.more}</summary><div>${more.map(([k, t]) => `<button data-a="${k}">${t}</button>`).join('')}</div></details>` : ''}</div></div>
-  ${seg === 'overview' ? '' : notes(run)}<div class="seg" role="group" aria-label="View">${tabs.map(([k, t]) => `<button data-seg="${k}" aria-pressed="${seg === k}">${t}</button>`).join('')}</div>
+  ${seg === 'overview' ? '' : notes(run)}${tabsOf(seg, true)}
   ${seg === 'people' ? `<div class="panes${U.open ? ' open' : ''}"><div class="left"><div class="chips" role="group" aria-label="Filter">${f.map(([id, l, n]) => `<button data-f="${id}" aria-pressed="${U.filter === id}">${l} ${n}</button>`).join('')}</div><input id="q" type="search" value="${esc(U.q)}" placeholder="Find a name or ID" aria-label="Find a name or ID">
     <ul class="list" id="list">${vis.map(m => `<li><button data-m="${esc(m.id)}"${m.id === U.sel ? ' aria-current="true"' : ''}><span class="av">${initials(m.name)}</span><span><b>${esc(m.name || 'ID ' + m.badge)}</b><small>${m.role === 'ops' ? 'Ops associate' : 'Rider'}${pips(m)}</small></span>${pill(m.state)}</button></li>`).join('') || '<li style="padding:18px">Nobody matches.</li>'}</ul></div>
-    <div class="msg">${cur ? detail(cur) : ''}</div></div>` : seg === 'progress' ? progress() : overview({ M, bars, now, prev, diff, done, todo, star })}`;
+    <div class="msg">${cur ? detail(cur) : ''}</div></div>` : overview({ M, bars, now, prev, diff, done, todo, star })}`;
 }
 const notes = run => run.notes.length ? `<div class="banner">${run.notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : '';
+const spans = () => me.local ? 1 : (H.history || []).length; // week, month and year need numbers kept on this device
+const tabsOf = (seg, run) => `<div class="seg" role="group" aria-label="View">${[['overview', spans() ? 'Day' : 'Overview'], ...(spans() ? Object.entries(RANGE) : []), ...(run ? [['people', 'People']] : [])].map(([k, t]) => `<button data-seg="${k}" aria-pressed="${seg === k}">${t}</button>`).join('')}</div>`;
 // ---- overview: the live map first, then the score and what to do with it
 function overview({ M, bars, now, prev, diff, done, todo, star }) {
   const h = highlight(H.run, H.limits, H.history), T = H.limits, C = 2 * Math.PI * 52; if (U.kpi !== 'all' && !bars.some(x => x.id === U.kpi)) U.kpi = 'all';
@@ -87,16 +92,29 @@ function line(days, get, big) {
   const P = days.map((d, i) => [days.length > 1 ? 6 + i / (days.length - 1) * (W - 12) : W / 2, get(d) == null ? null : 8 + (1 - get(d) / 100) * (HT - 16)]).filter(p => p[1] != null), path = P.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(''), z = P[P.length - 1];
   return `<div class="ln${big ? ' big' : ''}"><svg viewBox="0 0 ${W} ${HT}" preserveAspectRatio="none" aria-hidden="true"><path class="mid" d="M0 ${HT / 2}H${W}"/><path class="fill" d="${path}V${HT}H${P[0][0]}Z"/><path class="str" d="${path}"/></svg><i class="dot" style="left:${z[0] / W * 100}%;top:${z[1] / HT * 100}%"></i></div>`;
 }
-function progress() {
-  const D = (H.history || []).slice(-30), z = D[D.length - 1], a = D[0], ids = Object.keys(KPI).filter(id => D.some(d => d.k[id] != null)), span = D.length > 1 ? `${short(a.date)} to ${short(z.date)}` : short(z.date);
-  const chip = n => `<span class="mv ${n < 0 ? 'dn' : 'up'}">${n ? ICON.up : ''}${n ? Math.abs(n) : 'Same'}</span>`;
-  const cell = (t, get, big) => { const L = D.filter(d => get(d) != null), n = get(L[L.length - 1]); return `<div class="card pg${big ? ' big' : ''}" data-line="${big ? 'score' : t}"><div class="pgh"><h2>${big ? 'Targets met' : KPI[t].en}</h2>${L.length > 1 ? chip(n - get(L[0])) : ''}</div><p class="now"><b>${n}%</b> <span class="soft">${big ? 'of all targets' : 'met the target'}</span></p>${line(D, get, big)}<div class="axis"><span>${short(a.date)}</span><span>${D.length > 1 ? short(z.date) : ''}</span></div></div>`; };
-  return `<p class="soft pgn">${D.length > 1 ? `${D.length} working days, ${span}. The number with the arrow is the change in points.` : 'Day one is saved. From your next upload you see the change here.'} Hub numbers only, no names.</p><div class="pgs" id="pgs">${cell('score', d => d.score, true)}${ids.map(id => cell(id, d => d.k[id])).join('')}</div>`;
+const HUB = { pick: ['Picking time per item', 's'], react: ['Picker reaction time', 's'], prep: ['Trip preparation', 'min'], cust: ['Time at customer', 'min'], issue: ['Issues', '%'], orders: ['Orders per day', ''] };
+const num = (v, u) => v == null ? '' : u === '%' ? v + '%' : `${v.toFixed(u ? 1 : 0)}${u ? ' ' + u : ''}`;
+// one KPI: the average, the change, and a bar for each day, week or month
+function bars(s, { name, unit, goal, low, digits }) {
+  const L = s.bars, z = L[L.length - 1], top = unit === '%' && !low ? 116 : Math.max(goal || 0, ...L.map(b => b.v)) * 1.12 || 1, met = b => goal == null ? '' : (low ? b.v < goal : b.v >= goal) ? ' ok' : ' no', word = s.id === 'orders' ? ['more', 'fewer'] : unit === '%' ? ['points more', 'points fewer'] : ['more', 'less'];
+  const chip = s.diff == null || s.id === 'orders' ? '' : `<span class="mv ${s.good === false ? 'dn' : s.good ? 'up' : 'eq'}">${s.good != null ? (s.good ? 'Better' : 'Worse') : 'Steady'}</span>`;
+  return `<div class="card tr" data-t="${s.id}"><div class="pgh"><h2>${name}</h2>${chip}</div><p class="now"><b>${num(s.avg, unit)}</b> <span class="soft">average${goal == null ? '' : `, target ${low ? 'under ' : ''}${num(goal, unit)}`}</span></p>
+    <div class="bs" role="img" aria-label="${esc(L.map(b => `${b.long}: ${num(b.v, unit)}`).join('; '))}">${goal == null ? '' : `<u style="bottom:${goal / top * 100}%"></u>`}${L.map(b => `<span class="b1${met(b)}" title="${esc(`${b.long}: ${num(b.v, unit)}`)}" data-say="${esc(`${b.long}: ${num(b.v, unit)}`)}"><b${L.length > 6 && b !== z ? ' class="hid"' : ''}>${b.v.toFixed(digits)}</b><i style="height:${Math.max(2, b.v / top * 100)}%"></i></span>`).join('')}</div><div class="bl">${L.map((b, i) => `<span>${L.length > 7 && (L.length - 1 - i) % 2 ? '' : b.label}</span>`).join('')}</div>
+    <p class="soft tiny say3">${s.diff == null ? 'More days are needed to compare.' : s.diff ? `${unit === '%' ? Math.abs(s.diff) : num(Math.abs(s.diff), unit)} ${word[s.diff > 0 ? 0 : 1]} than ${s.than}` : `The same as ${s.than}`}</p></div>`;
 }
-app.addEventListener('pointermove', e => { // one finger or mouse reads the same day on every line
-  const l = e.target.closest && e.target.closest('.ln'); if (!l || !H || !$('pgs')) return; const D = H.history.slice(-30), b = l.getBoundingClientRect(), i = Math.max(0, Math.min(D.length - 1, Math.round((e.clientX - b.left) / b.width * (D.length - 1)))), d = D[i];
-  document.querySelectorAll('.pg').forEach(c => { const v = c.dataset.line === 'score' ? d.score : d.k[c.dataset.line], o = c.querySelector('.dot'); if (v == null) return; o.style.left = (D.length > 1 ? (6 + i / (D.length - 1) * (W - 12)) / W * 100 : 50) + '%'; o.style.top = (8 + (1 - v / 100) * (HT - 16)) / HT * 100 + '%'; c.querySelector('.now').innerHTML = `<b>${v}%</b> <span class="soft">on ${short(d.date)}</span>`; });
-});
+function trend(range) {
+  const T = H.limits, hub = (H.hubDays || []).map(d => ({ date: d.date, v: d.v })), own = (H.history || []).map(d => ({ date: d.date, v: { score: d.score, ...d.k } }));
+  const ids = Object.keys(HUB).filter(id => hub.some(d => d.v[id] != null)), S = ids.map(id => series(hub, range, id, { digits: id === 'orders' ? 0 : 1 })).filter(s => s.bars.length), judged = S.filter(s => s.id !== 'orders' && s.diff != null), up = judged.filter(s => s.good), dn = judged.filter(s => s.good === false), eq = judged.length - up.length - dn.length;
+  const P = ['score', ...Object.keys(KPI)].filter(id => own.some(d => d.v[id] != null)).map(id => series(own, range, id, { digits: 0, low: false })).filter(s => s.bars.length);
+  const span = D => { const G = groups(D, range).flatMap(g => g.days); return G.length ? `${G.length} working ${G.length === 1 ? 'day' : 'days'}, ${short(G[0].date)}${G.length > 1 ? ` to ${short(G[G.length - 1].date)}` : ''}` : ''; };
+  const part = (L, t, c) => L.length ? `<div class="${c}"><h3>${t}</h3>${L.map(s => `<p><b>${HUB[s.id][0]}</b><span>${num(s.from, HUB[s.id][1])} <i aria-label="to">→</i> ${num(s.to, HUB[s.id][1])}</span></p>`).join('')}</div>` : '';
+  const fill = !me.local ? '' : `<div class="card fillup"><i>${ICON.chart}</i><div><h2>${hub.length ? 'Add more days' : 'Fill about five weeks at once'}</h2><p class="soft">Choose the PDF "KPI Cockpit" of your hub. The app keeps each day, so the year grows by itself. Money figures are left out.</p></div>${example() ? '' : `<button class="btn${hub.length ? ' alt' : ''}" data-a="pick">Choose PDF</button>`}</div>`;
+  return `${S.length ? `<section class="lab sum"><div class="maph"><h2>${judged.length ? `${up.length} better, ${dn.length} worse${eq ? `, ${eq} steady` : ''}` : 'Your hub'}</h2><span>${span(hub)}</span></div>${judged.length ? `<p class="than">${judged[0].now} compared with ${judged[0].than}</p><div class="bw">${part(up, 'Better', 'gd')}${part(dn, 'Worse', 'ws')}</div>` : '<p class="than">More days are needed to compare.</p>'}</section>
+    <p class="soft key2"><span><i class="ok"></i>Target met</span><span><i class="no"></i>Not yet</span><span><u></u>Target</span></p><div class="pgs" id="pgs">${S.map(s => bars(s, { name: HUB[s.id][0], unit: HUB[s.id][1], goal: s.id === 'orders' || s.id === 'issue' ? null : T[s.id], low: true, digits: s.id === 'orders' ? 0 : 1 })).join('')}</div>` : fill}
+  ${P.length && own.length > 1 ? `<h2 class="sect">People who met their targets</h2><p class="soft pgn">${span(own)}. Hub numbers only, no names.</p><div class="pgs">${P.map(s => bars(s, { name: s.id === 'score' ? 'All targets together' : KPI[s.id].en, unit: '%', goal: null, low: false, digits: 0 })).join('')}</div>` : ''}${S.length ? fill : ''}`;
+}
+// touch or point at a bar to read it
+for (const t of ['pointerover', 'click']) app.addEventListener(t, e => { const b = e.target.closest && e.target.closest('.b1'); if (!b) return; const c = b.closest('.tr'); c.querySelectorAll('.b1').forEach(x => x.classList.toggle('at', x === b)); c.querySelector('.say3').textContent = b.dataset.say; });
 
 // ---- shift briefing: full screen, no names, for a phone, a tablet or the screen on the wall
 function briefing() {
@@ -115,7 +133,7 @@ function palette() {
   const d = document.createElement('dialog'); d.className = 'pal'; let L = [], at = 0;
   d.innerHTML = `<div class="palq">${ICON.search}<input id="palq" autocomplete="off" placeholder="Find a person, a number or an action" aria-label="Find a person, a number or an action"><button class="x" aria-label="Close">×</button></div><ul></ul>`;
   const q = d.querySelector('input'), ul = d.querySelector('ul'), run = H.run;
-  const all = [...(run ? [['Send all messages', 'send', ACT.sendAll], ['Start the shift briefing', 'brief', ACT.brief], ...((H.history || []).length ? [['See the progress of the hub', 'chart', () => { U.page = 'today'; U.seg = 'progress'; render(); }]] : []), ...stats(run, H.limits).map(b => [`Map: ${KPI[b.id].en}`, 'today', () => { U.page = 'today'; U.seg = 'overview'; U.kpi = b.id; render(); }])] : []), ...(example() ? [] : [['Upload a PDF', 'file', ACT.pick], ...['today', 'team', 'settings', 'assistant'].map(p => [`Open ${TITLE[p]}`, p, () => open(p)])])];
+  const all = [...(run ? [['Send all messages', 'send', ACT.sendAll], ['Start the shift briefing', 'brief', ACT.brief], ...(spans() ? Object.entries(RANGE).map(([k, t]) => [`See the ${t.toLowerCase()} of the hub`, 'chart', () => { U.page = 'today'; U.seg = k; render(); }]) : []), ...stats(run, H.limits).map(b => [`Map: ${KPI[b.id].en}`, 'today', () => { U.page = 'today'; U.seg = 'overview'; U.kpi = b.id; render(); }])] : []), ...(example() ? [] : [['Upload a PDF', 'file', ACT.pick], ...['today', 'team', 'settings', 'assistant'].map(p => [`Open ${TITLE[p]}`, p, () => open(p)])])];
   const draw = () => { const t = q.value.trim().toLowerCase(); L = [...(run && t ? run.messages.filter(m => (m.name + ' ' + m.badge).toLowerCase().includes(t)).slice(0, 6).map(m => [m.name || 'ID ' + m.badge, null, () => openMsg(m.id), m]) : []), ...all.filter(x => !t || x[0].toLowerCase().includes(t)), ...(t ? [[`Ask: ${q.value.trim()}`, 'assistant', () => { if (example()) U.ask = true; else U.page = 'assistant'; ask(q.value); }]] : [])].slice(0, 9); at = Math.min(at, L.length - 1); ul.innerHTML = L.map(([n, i, , m], k) => `<li><button data-n="${k}" class="${k === at ? 'on' : ''}">${m ? `<span class="av">${initials(m.name)}</span>` : `<i>${ICON[i]}</i>`}<span>${esc(n)}</span></button></li>`).join(''); };
   const pick = k => { const f = L[k]; d.close(); if (f) f[2](); };
   q.oninput = () => { at = 0; draw(); }; d.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : L.length - 1)) % L.length; draw(); } else if (e.key === 'Enter') { e.preventDefault(); pick(at); } };
@@ -183,14 +201,15 @@ function useList(text) {
 }
 async function useFile(f) { try { const b = await f.arrayBuffer(); useList(/\.xlsx$/i.test(f.name) ? await excelText(b) : fileText(b)); } catch (e) { toast('This list could not be read. Please save it as an Excel file (.xlsx) or CSV.'); } }
 // the way a file leaves the app depends on where it runs: phone app, shared page, phone browser, computer
-async function getList() {
-  const blob = employeeList(U.draft.filter(p => p.id.trim() || p.name.trim())), filename = 'employee-list.xlsx';
+const getList = () => saveFile(employeeList(U.draft.filter(p => p.id.trim() || p.name.trim())), 'employee-list.xlsx', 'Write the names next to the IDs, then upload the list here.');
+const copyOut = () => saveFile(new Blob([api.copyOut()], { type: 'application/json' }), `hub-feedback-copy-${new Date().toISOString().slice(0, 10)}.json`, 'Copy saved. It holds your team, so keep it private.');
+async function saveFile(blob, filename, done) {
   try {
     if (native && native.save) return native.save(await base64(blob), filename);
-    const claudeSave = window.claude && window.claude.use && await window.claude.use('downloads'); if (claudeSave) { await claudeSave.save({ filename, data: blob }); return toast('Write the names next to the IDs, then upload the list here.'); }
+    const claudeSave = window.claude && window.claude.use && await window.claude.use('downloads'); if (claudeSave) { await claudeSave.save({ filename, data: blob }); return toast(done); }
     const f = new File([blob], filename, { type: blob.type }); if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f] });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('Write the names next to the IDs, then upload the list here.');
-  } catch (e) { if (e.name !== 'AbortError') toast('The list was not saved. You can also type the names below.'); }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast(done);
+  } catch (e) { if (e.name !== 'AbortError') toast('The file was not saved. Please try again.'); }
 }
 function builder() {
   const D = U.draft.filter(p => p.id.trim() || p.name.trim()), named = D.filter(p => p.name.trim()).length, sl = D.filter(p => p.sid).length, ops = D.filter(p => p.role === 'ops').length, rid = D.filter(p => p.role === 'rider').length, F = U.found;
@@ -218,9 +237,14 @@ const targets = () => `<div class="cols">${['ops', 'rider'].map(r => `<div class
 const slackBox = button => `<div class="row"><input id="slack" style="flex:1 1 260px;width:auto" value="${esc(H.slack)}" placeholder="https://yourhub.slack.com" aria-label="Slack link" inputmode="url">${button}</div>`;
 const settings = () => `<div class="top"><h1>Settings</h1></div><div class="stack"><div class="card"><h2>Slack link</h2><p class="soft" style="margin-bottom:12px">${me.local ? 'The app opens this Slack when you send.' : H.connected ? '✓ Connected' : 'Saved. HQ still has to connect this Slack once.'}</p>${slackBox('<button class="btn" data-a="saveS">Save link</button>')}</div>${targets()}
   <div><button class="btn" data-a="saveL">Save targets and messages</button></div>${api.vault ? privacy() : ''}</div>`;
-const privacy = () => { const on = api.vault.on(); return `<div class="card"><h2>Your data</h2><p class="soft">Team, PDFs and results stay in this app on this device. Nobody else can open them through the link.</p>${api.vault.can ? `<div class="row" style="margin:16px 0 0">${on ? '<span class="pill ok">PIN is on</span><button class="btn alt" data-a="pinOff">Turn the PIN off</button>' : '<input id="newpin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="New PIN, 6 digits or more" aria-label="New PIN, 6 digits or more" style="flex:1 1 220px;width:auto"><button class="btn" data-a="pinOn">Turn the PIN on</button>'}</div><p class="soft tiny" style="margin-top:8px">${on ? 'The app asks for it when you open it.' : 'Useful when several people use this device. If you forget the PIN, the app starts empty again.'}</p>` : ''}<button class="btn alt" style="margin-top:18px" data-a="wipe">Delete all my data</button></div>`; };
+const privacy = () => { const on = api.vault.on(); return `<div class="card"><h2>Your data</h2><p class="soft">Team, PDFs and results stay in this app on this device. Nobody else can open them through the link.</p>${api.vault.can ? `<div class="row" style="margin:16px 0 0">${on ? '<span class="pill ok">PIN is on</span><button class="btn alt" data-a="pinOff">Turn the PIN off</button>' : '<input id="newpin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="New PIN, 6 digits or more" aria-label="New PIN, 6 digits or more" style="flex:1 1 220px;width:auto"><button class="btn" data-a="pinOn">Turn the PIN on</button>'}</div><p class="soft tiny" style="margin-top:8px">${on ? 'The app asks for it when you open it.' : 'Useful when several people use this device. If you forget the PIN, the app starts empty again.'}</p>` : ''}<div class="row" style="margin-top:18px"><button class="btn alt" data-a="copyOut">Save a copy</button><button class="btn alt" data-a="copyIn">Load a copy</button></div><p class="soft tiny" style="margin-top:8px">For a new phone or a second device. The copy holds your team and the history of the hub, not the results of single people.</p><button class="btn alt" style="margin-top:18px" data-a="wipe">Delete all my data</button></div>`; };
 async function pinOn() { const v = $('newpin').value; if (!/^\d{6,12}$/.test(v)) { $('newpin').focus(); return toast('Please use 6 to 12 digits.'); } await api.vault.lock(v); render(); toast('The PIN is on.'); }
 async function pinOff() { await api.vault.open(); render(); toast('The PIN is off.'); }
+async function copyIn(f) {
+  let o; try { o = JSON.parse(await f.text()); if (o.app !== 'hub-feedback') throw 0; } catch (e) { return toast('This is not a copy from Hub Feedback.'); }
+  const d = document.createElement('dialog'); d.innerHTML = `<h2>Load this copy?</h2><p>It replaces the Slack link, team and targets on this device. Days in the week, month and year view are added to yours.</p><form method="dialog" class="row"><button class="btn" value="yes">Load the copy</button><button class="btn alt" value="">Cancel</button></form>`;
+  document.body.append(d); d.onclose = () => { d.remove(); if (d.returnValue === 'yes') { U.draft = null; U.step = null; go(() => api.copyIn(o), 'Copy loaded'); }; }; d.showModal();
+}
 function wipe() {
   const d = document.createElement('dialog'); d.innerHTML = `<h2>Delete everything on this device?</h2><p>Your Slack link, team, results and progress are removed. This can't be undone. Messages you already sent stay in Slack.</p><form method="dialog" class="row"><button class="btn" value="yes">Delete all my data</button><button class="btn alt" value="">Cancel</button></form>`;
   document.body.append(d); d.onclose = async () => { d.remove(); if (d.returnValue !== 'yes') return; await api.vault.wipe(); location.hash = ''; location.reload(); }; d.showModal();
@@ -235,7 +259,7 @@ function setup() {
   const body = [() => `<div class="card">${slackBox('')}</div>`, () => me.local ? builder() : `<div class="card" id="rows">${rowsOf(false)}<button class="btn alt" style="margin-top:14px" data-a="addP">Add person</button></div>`, () => `<div class="stack">${targets()}</div>`][n]();
   return `<ol class="path">${names.map((t, i) => `<li class="${i < n ? 'y' : i === n ? 'now' : ''}"${i === n ? ' aria-current="step"' : ''}><i>${i < n ? '✓' : i + 1}</i>${t}</li>`).join('')}</ol>
   <div class="top"><div><h1>${text[0]}</h1><p class="soft">${text[1]}</p></div></div>${body}
-  <div class="row next">${n ? '<button class="btn alt" data-a="up">Back</button>' : ''}<button class="btn" data-a="${['saveS', 'saveP', 'saveL'][n]}">${n === 2 ? 'Finish setup' : 'Save and continue'}</button></div>`;
+  <div class="row next">${n ? '<button class="btn alt" data-a="up">Back</button>' : ''}<button class="btn" data-a="${['saveS', 'saveP', 'saveL'][n]}">${n === 2 ? 'Finish setup' : 'Save and continue'}</button></div>${n || !api.copyIn ? '' : '<p class="soft" style="margin-top:22px">New phone? <button class="lnk" data-a="copyIn">Load a saved copy</button></p>'}`;
 }
 
 // ---- hubs, only for HQ admins
@@ -312,7 +336,12 @@ function install() {
   d.innerHTML = `<h2>Install Hub Feedback</h2><ol>${(ios ? ['Open this page in Safari.', 'Tap the Share button.', 'Choose "Add to Home Screen", then "Add".'] : ['Open this page in Chrome.', 'Tap the menu with three dots.', 'Choose "Install app" or "Add to Home screen".']).map(t => `<li>${t}</li>`).join('')}</ol><form method="dialog"><button class="btn">Done</button></form>`;
   document.body.append(d); d.onclose = () => d.remove(); d.showModal();
 }
-if (!native && !framed && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!native && !framed && 'serviceWorker' in navigator) {
+  let had = !!navigator.serviceWorker.controller, seen = Date.now(), fresh1 = false; const calm = () => me && !busy && !U.deliver && !U.draft && !U.reading && !document.querySelector('dialog[open]');
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) fresh1 = true; had = true; if (fresh1 && calm()) location.reload(); }); // a new version is there: show it, but never in the middle of sending
+  document.addEventListener('visibilitychange', async () => { if (document.hidden) return; if (fresh1 && calm()) return location.reload(); if (Date.now() - seen > 6e5) { seen = Date.now(); try { (await navigator.serviceWorker.getRegistration()).update(); } catch (e) {} } });
+}
 
 // ---- frame
 const pages = () => me.role === 'admin' ? ['all-hubs'] : ['today', 'assistant', 'team', 'settings'];
@@ -345,7 +374,7 @@ function render() {
 }
 async function refresh() { if ($('newname') && $('newname').value) { timer = setTimeout(refresh, 2500); return; } try { H = await api.hub(); render(); } catch (e) { timer = setTimeout(refresh, 8000); } }
 async function go(fn, ok) { try { const r = await fn(); if (r && r.limits) H = r; else if (r && r.hubs) N = r; if (ok) toast(ok); } catch (e) { if (e.status === 401) return welcome(); toast(e.message); return false; } render(); return true; }
-async function upload(file) { if (!file || busy || !me || !H) return; if (!example() && !isReady()) return toast('Please finish the setup first.'); if (example() && !file.demo) return toast('This is the example. Leave it to upload your own cockpit.'); busy = true; U.chat = []; U.ask = false; U.deliver = null; U.seg = 'overview'; U.kpi = 'all'; U.peek = null; U.brief = null; U.burst = ''; U.sel = null; U.open = false; U.filter = 'all'; U.q = ''; U.page = 'today'; render(); let r, err; try { r = await api.upload(file); } catch (e) { err = e; } busy = false; if (r) H = r; else toast(err.message); render(); }
+async function upload(file) { if (!file || busy || !me || !H) return; if (!example() && !isReady()) return toast('Please finish the setup first.'); if (example() && !file.demo) return toast('This is the example. Leave it to upload your own cockpit.'); busy = true; U.chat = []; U.ask = false; U.deliver = null; U.seg = 'overview'; U.kpi = 'all'; U.peek = null; U.brief = null; U.burst = ''; U.sel = null; U.open = false; U.filter = 'all'; U.q = ''; U.page = 'today'; render(); let r, err; try { r = await api.upload(file); } catch (e) { err = e; } busy = false; if (r) H = r; if (r && r.filled) { U.seg = 'month'; setTimeout(() => toast(`${r.filled} days read. New days are added each time.`)); } if (err) toast(err.message); render(); }
 async function copy(t, b) { const o = b.textContent; try { if (native) native.copy(t); else await navigator.clipboard.writeText(t); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Copying was blocked'; } setTimeout(() => { b.textContent = o; }, 1500); }
 const cur = () => H.run.messages.find(m => m.id === U.sel);
 const fresh = () => { U = { ...U, seg: 'overview', kpi: 'all', peek: null, brief: null, burst: '', sel: null, draft: null, step: null, match: null, found: null, rows: false, reading: 0, open: false, filter: 'all', q: '', chat: [], ask: false, deliver: null }; };
@@ -360,7 +389,7 @@ const ACT = {
   brief: () => { U.page = 'today'; U.ask = false; U.deliver = null; U.play = false; U.brief = 0; render(); }, bnext: () => step9(1), bprev: () => step9(-1), play: () => { U.play = !U.play; if (U.play && document.fullscreenEnabled) document.documentElement.requestFullscreen().catch(() => {}); render(); },
   sentNext: () => settle('sent'), skipNext: () => settle('skip'),
   name: () => { const v = $('newname').value.trim(), m = cur(); if (v) { U.draft = null; go(() => api.people([...H.people.filter(p => p.id !== m.badge).map(keepP), { ...keepP(H.people.find(p => p.id === m.badge) || {}), id: m.badge, name: v }]), 'Name saved'); } },
-  pickPdfs: () => file('application/pdf,.pdf', true, addPdfs), getList, pinOn, pinOff, wipe, pickList: () => file('.csv,.txt,.tsv,.xlsx,text/csv,text/plain', false, f => useFile(f[0])), useText: () => { const v = $('listtext').value; if (v.trim()) useList(v); else $('listtext').focus(); },
+  pickPdfs: () => file('application/pdf,.pdf', true, addPdfs), getList, copyOut, copyIn: () => file('.json,application/json', false, f => copyIn(f[0])), pinOn, pinOff, wipe, pickList: () => file('.csv,.txt,.tsv,.xlsx,text/csv,text/plain', false, f => useFile(f[0])), useText: () => { const v = $('listtext').value; if (v.trim()) useList(v); else $('listtext').focus(); },
   addP: () => { U.rows = true; U.draft.push({ id: '', name: '' }); render(); const a = document.querySelectorAll('[data-k=name]'); a[a.length - 1].focus(); },
   saveP: async () => { const setting = !isReady(), d = U.draft.filter(p => p.name.trim() || p.id.trim()), bad = d.find(p => !good(p)); if (bad) return toast(`"${bad.name || bad.id}" needs a name and a number as ID.`); const odd1 = me.local && d.find(p => p.sid && p.sid.trim() && !sidOf(p.sid)); if (odd1) return toast(`The Slack member ID of ${odd1.name} should start with U or W.`); if (setting && !d.length) return toast(me.local ? 'Upload your cockpits or paste a list first.' : 'Add at least one person.'); U.match = null; if (await go(() => api.people(d.map(p => keepP({ id: p.id.trim(), name: p.name.trim(), sid: me.local && sidOf(p.sid), role: p.role }))), 'Team saved')) { U.draft = null; if (setting) next(); else render(); } },
   match: () => go(async () => { U.match = (await api.match()).list.map(p => ({ ...p, on: !!p.match })); }),
@@ -414,7 +443,7 @@ function depth() {
   if (!me || !H || atHome()) return 0;
   const base = HOME() ? 1 : 0;
   if (inSetup()) return base + (U.step == null ? firstOpen() : U.step);
-  const inDay = H.run ? (U.brief != null) + (U.seg !== 'overview') + (U.seg === 'people' && U.open && phone.matches) : 0;
+  const inDay = H.run ? (U.brief != null) + (U.seg !== 'overview') + (U.seg === 'people' && U.open && phone.matches) : !example() && RANGE[U.seg] ? 1 : 0;
   if (example()) return base + (U.ask ? 1 : 0) + inDay;
   return base + (page() !== pages()[0] ? 1 : (U.deliver ? 1 : 0) + inDay);
 }
@@ -425,7 +454,7 @@ async function up() {
   else if (example() && U.ask) U.ask = false;
   else if (page() === pages()[0] && H.run && U.seg === 'people' && U.open && phone.matches) U.open = false;
   else if (!example() && !inSetup() && page() !== pages()[0]) { U.draft = null; U.match = null; U.page = pages()[0]; }
-  else if (H.run && U.seg !== 'overview') { U.seg = 'overview'; U.open = false; }
+  else if ((H.run || !example()) && U.seg !== 'overview') { U.seg = 'overview'; U.open = false; }
   else if (HOME()) { fresh(); U.page = 'today'; H = await api.open('home'); }
 }
 async function back() { const d = document.querySelector('dialog[open]'); if (d) return d.close(''); if (busy || !depth()) return; await up(); render(); scrollTo(0, 0); }
